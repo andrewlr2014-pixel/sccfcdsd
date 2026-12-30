@@ -42,11 +42,18 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimber {
     private final ClimberComponent climber;
     private int giveUp;
+    public Vec3 tilt, tiltOffset; // client only: smoothed wall tilt
+    public float tiltTime;
     public final float[] armPose = new float[4]; // client only: hand placement smoothing
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int hitDelay;
     private ServerPlayer hitTarget;
-    public static final int IDLE = 0, SPY = 1, HUNT = 2, TAUNT = 3, SEARCH = 4, ALERT = 5, PEEK = 6, DUCK = 7;
+    public static final int IDLE = 0, SPY = 1, HUNT = 2, TAUNT = 3, SEARCH = 4, ALERT = 5, PEEK = 6, DUCK = 7, STALK = 8, LURK = 9;
+    private static final EntityDataAccessor<Boolean> PHASED =
+            SynchedEntityData.defineId(GrinnerEntity.class, EntityDataSerializers.BOOLEAN);
+    private int phaseTime, phaseCooldown = 200, lurkTime, wallTicks, stuckTicks;
+    private BlockPos ambushWall;
+    private int frozenTicks;
     private int peekTime, watched, nextPeek = 600, standTicks;
     private static final EntityDataAccessor<Integer> STATE =
             SynchedEntityData.defineId(GrinnerEntity.class, EntityDataSerializers.INT);
@@ -68,7 +75,7 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
 
     public GrinnerEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
-        setMaxUpStep(0.1F); // he climbs instead of stepping
+        setMaxUpStep(0.6F); // slabs and stairs do not make him tilt
         climber = new ClimberComponent(this);
         moveControl = new ClimberMoveController<>(this);
         lookControl = new ClimberLookController<>(this);
@@ -92,6 +99,7 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
         entityData.define(STATE, IDLE);
         entityData.define(CRAWL, false);
         entityData.define(TARGET, -1);
+        entityData.define(PHASED, false);
     }
     @Override protected void registerGoals() { goalSelector.addGoal(0, new FloatGoal(this)); }
 
@@ -126,6 +134,9 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
     @Override public float getBlockSlipperiness(BlockPos pos) {
         return level().getBlockState(pos).getFriction(level(), pos, this) * 0.91F;
     }
+    @Override public boolean canClimbOnBlock(BlockState state, BlockPos pos) {
+        return !state.is(BlockTags.LEAVES) && !state.is(BlockTags.LOGS);
+    }
     @Override public Direction getGroundSide() { return climber == null ? Direction.DOWN : climber.getGroundSide(); }
     @Override public void setLerpYRot(Float v) { }
     @Override public void setLerpXRot(Float v) { }
@@ -135,6 +146,8 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
     @Override public void tick() {
         super.tick();
         ClimberHelper.tickClimber(this);
+        if (getGroundSide() != Direction.DOWN) wallTicks = 10;
+        else if (wallTicks > 0) wallTicks--;
     }
     @Override public void aiStep() {
         super.aiStep();
@@ -160,6 +173,22 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         climber.readFromNbt(tag);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hit = super.hurt(source, amount);
+        if (hit && !level().isClientSide) entityData.set(PHASED, false);
+        if (hit && !level().isClientSide && source.getEntity() instanceof ServerPlayer p && !p.isCreative() && getState() != TAUNT) {
+            entityData.set(TARGET, p.getId());
+            giveUp = 0;
+            cooldown = 0;
+            lostSight = 0;
+            setState(HUNT);
+            playSound(ModSounds.SCREAM.get(), 3.0F, 0.8F);
+            addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 1));
+        }
+        return hit;
     }
 
     // ---------- senses ----------
@@ -189,7 +218,7 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        if (tickCount % 5 == 0 && getState() != PEEK && getState() != DUCK) updateCrawl();
+        if (tickCount % 5 == 0 && getState() != PEEK && getState() != DUCK && getState() != LURK) updateCrawl();
         // the hit lands when the claws come down, so you can still dodge
         if (hitDelay > 0 && --hitDelay == 0 && hitTarget != null && hitTarget.isAlive()
                 && distanceTo(hitTarget) < 3.8 && hasLineOfSight(hitTarget)) doHurtTarget(hitTarget);
@@ -202,12 +231,18 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
             return;
         }
         double dist = distanceTo(p);
+        // wedged between trunks or branches: slip away and come back elsewhere
+        if (!getNavigation().isDone() && getDeltaMovement().lengthSqr() < 0.0004) stuckTicks++;
+        else stuckTicks = 0;
+        if (stuckTicks > 60 && dist > 12) { stuckTicks = 0; vanish(p); }
+        if (getState() == LURK) { tickLurk(p); return; }
+        if (tickPhase(p, dist)) return;
         boolean sees = cooldown == 0 && canSee(p);
         boolean building = GameEvents.isBuilding(p);
 
         if (getState() == PEEK || getState() == DUCK) { tickPeek(p); return; }
         if (nextPeek > 0) nextPeek--;
-        if (nextPeek == 0 && dist > 16 && (getState() == IDLE || getState() == SPY) && tickCount % 20 == 0 && tryPeek(p)) return;
+        if (nextPeek == 0 && dist > 16 && (getState() == IDLE || getState() == SPY) && !level().isNight() && tickCount % 20 == 0 && tryPeek(p)) return;
 
         if (getState() == ALERT) {
             getNavigation().stop();
@@ -256,6 +291,21 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
             tryDoor();
             if (tickCount % 30 == 0) moveTo(lastKnown.offset(random.nextInt(9) - 4, 0, random.nextInt(9) - 4), 0.85);
             if (--searchTime <= 0) setState(IDLE);
+            return;
+        }
+
+        // stalks you: keeps its distance by day, creeps right up at night, freezes when seen
+        if (cooldown == 0 && giveUp == 0 && dist > 8 && dist < 64) {
+            setState(STALK);
+            if (looking(p, 0.75)) {
+                getNavigation().stop();
+                getLookControl().setLookAt(p, 90, 90);
+                if (++frozenTicks > 60) { frozenTicks = 0; setState(DUCK); peekTime = 9; playSound(ModSounds.DUCK.get(), 1.5F, 1.0F); }
+            } else {
+                frozenTicks = 0;
+                if (!level().isNight() && dist < 22) { getNavigation().stop(); getLookControl().setLookAt(p, 30, 30); }
+                else if (tickCount % 10 == 0) getNavigation().moveTo(p, 0.85);
+            }
             return;
         }
 
@@ -329,7 +379,7 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
     // ---------- window tapping ----------
     public boolean freeToHaunt() {
         int s = getState();
-        return s == IDLE || s == SPY || s == PEEK;
+        return s == IDLE || s == SPY || s == PEEK || s == STALK;
     }
 
     /** Crouches outside a window and taps on the glass. */
@@ -362,6 +412,97 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
         cooldown = 100;
     }
 
+    // ---------- invisibility (EMF reader) ----------
+    public boolean isPhased() { return entityData != null && entityData.hasItem(PHASED) && entityData.get(PHASED); }
+    @Override public boolean isInvisible() { return isPhased() || super.isInvisible(); }
+
+    private boolean tickPhase(ServerPlayer p, double dist) {
+        if (phaseCooldown > 0) phaseCooldown--;
+        int s = getState();
+        if (!isPhased()) {
+            boolean reader = p.getMainHandItem().is(GrinnerMod.EMF.get()) || p.getOffhandItem().is(GrinnerMod.EMF.get());
+            if (phaseCooldown == 0 && dist > 10 && (s == IDLE || s == STALK || s == SPY)
+                    && (reader || (level().isNight() && random.nextInt(1200) == 0))) {
+                entityData.set(PHASED, true);
+                phaseTime = 1200;
+            }
+            return false;
+        }
+        setState(STALK);
+        if (dist < 6 && materialize(p)) return true;
+        if (tickCount % 10 == 0) getNavigation().moveTo(p, 0.8);
+        if (--phaseTime <= 0) { entityData.set(PHASED, false); phaseCooldown = 600; }
+        return true;
+    }
+
+    /** Steps out of thin air right in front of you. */
+    private boolean materialize(ServerPlayer p) {
+        Vec3 look = p.getViewVector(1).multiply(1, 0, 1).normalize();
+        Vec3 old = position();
+        for (boolean crawl : new boolean[]{false, true}) {
+            entityData.set(CRAWL, crawl);
+            for (double d : new double[]{3, 2.5, 2, 4}) {
+                setPos(p.getX() + look.x * d, p.getY(), p.getZ() + look.z * d);
+                if (!level().noCollision(this) || !hasLineOfSight(p)) continue;
+                getNavigation().stop();
+                teleportTo(getX(), getY(), getZ());
+                lookAt(p, 360, 90);
+                yBodyRot = yHeadRot = getYRot();
+                entityData.set(PHASED, false);
+                entityData.set(TARGET, p.getId());
+                setState(ALERT);
+                timer = 12;
+                cooldown = 0;
+                giveUp = 0;
+                phaseCooldown = 900;
+                playSound(ModSounds.SPOT.get(), 3.0F, 1.1F);
+                return true;
+            }
+        }
+        setPos(old);
+        return false;
+    }
+
+    // ---------- lying in wait ----------
+    /** Crouches at a hiding spot: a cave mouth, or behind a wall you are mining. */
+    public boolean lurk(BlockPos feet, BlockPos wall, int ticks) {
+        if (isPhased() || !(freeToHaunt())) return false;
+        boolean was = isCrawling();
+        Vec3 old = position();
+        entityData.set(CRAWL, true);
+        setPos(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+        if (!level().noCollision(this)) { setPos(old); entityData.set(CRAWL, was); return false; }
+        getNavigation().stop();
+        teleportTo(getX(), getY(), getZ());
+        setState(LURK);
+        lurkTime = ticks;
+        ambushWall = wall;
+        return true;
+    }
+
+    public void wallBroken(BlockPos pos, ServerPlayer p) {
+        if (getState() != LURK || !pos.equals(ambushWall)) return;
+        ambushWall = null;
+        entityData.set(TARGET, p.getId());
+        setState(ALERT);
+        timer = 10;
+        playSound(ModSounds.SCREAM.get(), 3.0F, 1.0F);
+    }
+
+    private void tickLurk(ServerPlayer p) {
+        getNavigation().stop();
+        getLookControl().setLookAt(p, 60, 60);
+        if (distanceTo(p) < 7 && hasLineOfSight(p)) {
+            entityData.set(TARGET, p.getId());
+            setState(ALERT);
+            timer = 10;
+            playSound(ModSounds.SPOT.get(), 3.0F, 1.0F);
+        } else if (--lurkTime <= 0) {
+            setState(IDLE);
+            vanish(p);
+        }
+    }
+
     private void moveTo(BlockPos pos, double speed) {
         getNavigation().moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, speed);
     }
@@ -376,6 +517,8 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
 
     /** Drops to all fours to follow you indoors, stands only when there is room. */
     private void updateCrawl() {
+        // all fours whenever he is moving, chasing or on a wall
+        boolean moving = !getNavigation().isDone() || getState() == HUNT || getDeltaMovement().horizontalDistanceSqr() > 0.002;
         boolean chasing = getState() == HUNT || getState() == SEARCH;
         boolean want = chasing && lastKnown != null && blockPosition().closerThan(lastKnown, 10) && roofed(lastKnown);
         if (!want && isCrawling() && !level().noCollision(this, getType().getDimensions().makeBoundingBox(position()).deflate(0.01)))
@@ -384,9 +527,10 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
                 && !level().noCollision(this, getType().getDimensions().makeBoundingBox(position()).deflate(0.01)))
             want = true;
         if (getGroundSide() != Direction.DOWN) want = true;
+        if (moving) want = true;
         standTicks = want ? 0 : standTicks + 5;
         if (want && !isCrawling()) entityData.set(CRAWL, true);
-        else if (!want && isCrawling() && standTicks >= 20) entityData.set(CRAWL, false);
+        else if (!want && isCrawling() && standTicks >= 40) entityData.set(CRAWL, false);
     }
 
     /** Bangs on wooden doors, then breaks them (respects the mobGriefing rule). */
@@ -479,10 +623,14 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
             if (s == PEEK) return state.setAndContinue(isCrawling() ? loop("window_tap") : hold("peek"));
             if (s == DUCK) return state.setAndContinue(hold("duck"));
             if (s == ALERT) return state.setAndContinue(hold("alert"));
-            if (isCrawling()) return state.setAndContinue(loop(moving ? "crawl" : "crawl_idle"));
-            if (moving) return state.setAndContinue(loop(s == HUNT ? "run" : "walk"));
+            boolean climbing = wallTicks > 0; // steady, no flicker
+            if (climbing) return state.setAndContinue(loop(moving || Math.abs(getY() - yo) > 0.02 ? "climb" : "climb_idle"));
+            if (moving) return state.setAndContinue(loop(s == HUNT ? "sprint" : "crawl"));
+            if (s == STALK) return state.setAndContinue(loop("freeze"));
+            if (s == LURK) return state.setAndContinue(loop("crawl_idle"));
             if (s == SEARCH) return state.setAndContinue(loop("search"));
             if (s == SPY) return state.setAndContinue(loop("spy"));
+            if (isCrawling()) return state.setAndContinue(loop("crawl_idle"));
             return state.setAndContinue(loop("idle"));
         }));
         // one-shot moves layered on top
@@ -495,13 +643,14 @@ public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimbe
     @Override public AnimatableInstanceCache getAnimatableInstanceCache() { return cache; }
 
     @Override protected void playStepSound(BlockPos pos, BlockState state) {
+        if (isPhased()) return;
         float volume = getState() == HUNT ? 1.6F : 0.6F;
         playSound(getGroundSide() == Direction.DOWN ? ModSounds.STEP.get() : ModSounds.CLIMB.get(), volume, 0.85F + random.nextFloat() * 0.3F);
         super.playStepSound(pos, state); // also the surface's own footstep
     }
     @Override public boolean removeWhenFarAway(double d) { return false; }
     @Override public int getAmbientSoundInterval() { return 120; }
-    @Override protected SoundEvent getAmbientSound() { return getState() == SPY ? null : ModSounds.BREATH.get(); }
+    @Override protected SoundEvent getAmbientSound() { return getState() == SPY || isPhased() ? null : ModSounds.BREATH.get(); }
     @Override protected SoundEvent getHurtSound(DamageSource s) { return ModSounds.HURT.get(); }
     @Override protected SoundEvent getDeathSound() { return ModSounds.DEATH.get(); }
 }

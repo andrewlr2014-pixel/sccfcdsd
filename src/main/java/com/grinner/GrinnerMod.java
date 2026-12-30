@@ -26,7 +26,11 @@ public class GrinnerMod {
     public static final RegistryObject<Item> EGG = ITEMS.register("grinner_spawn_egg",
             () -> new ForgeSpawnEggItem(GRINNER, 0x050505, 0xEEEEEE, new Item.Properties()));
 
+    public static final RegistryObject<Item> EMF = ITEMS.register("emf_reader",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+
     public GrinnerMod() {
+        Net.register();
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ENTITIES.register(bus);
         ITEMS.register(bus);
@@ -35,6 +39,7 @@ public class GrinnerMod {
         bus.addListener((EntityAttributeCreationEvent e) -> e.put(GRINNER.get(), GrinnerEntity.attributes().build()));
         bus.addListener((BuildCreativeModeTabContentsEvent e) -> {
             if (e.getTabKey() == CreativeModeTabs.SPAWN_EGGS) e.accept(EGG);
+            if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) e.accept(EMF);
         });
     }
 }

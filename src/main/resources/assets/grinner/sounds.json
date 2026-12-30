@@ -171,5 +171,12 @@
     "attenuation_distance": 48
    }
   ]
+ },
+ "heart": {
+  "sounds": [
+   {
+    "name": "grinner:heart"
+   }
+  ]
  }
 }
