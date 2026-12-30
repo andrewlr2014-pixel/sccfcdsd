@@ -8,9 +8,7 @@ import net.minecraftforge.registries.RegistryObject;
 
 public class ModSounds {
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, GrinnerMod.ID);
-    public static final RegistryObject<SoundEvent> BREATH = add("breath"), SCREAM = add("scream"), LAUGH = add("laugh"),
-            STEP = add("step"), KNOCK = add("knock"), HURT = add("hurt"), DEATH = add("death"),
-            STING = add("sting"), CHASE = add("chase");
+    public static final RegistryObject<SoundEvent> BREATH = add("breath"), SPOT = add("spot"), STEP = add("step"), CLIMB = add("climb"), KNOCK = add("knock"), SMASH = add("smash"), TAP = add("tap"), LAUGH = add("laugh"), HURT = add("hurt"), DEATH = add("death"), SWIPE = add("swipe"), DUCK = add("duck"), SCREAM = add("scream");
 
     private static RegistryObject<SoundEvent> add(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(GrinnerMod.ID, name)));

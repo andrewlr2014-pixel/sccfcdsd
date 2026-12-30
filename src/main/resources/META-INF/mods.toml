@@ -13,3 +13,10 @@ mandatory=true
 versionRange="[4.8,)"
 ordering="NONE"
 side="BOTH"
+
+[[dependencies.grinner]]
+modId="awcapi"
+mandatory=true
+versionRange="[1.0.3,)"
+ordering="NONE"
+side="BOTH"

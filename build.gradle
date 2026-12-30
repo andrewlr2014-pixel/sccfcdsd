@@ -18,12 +18,18 @@ minecraft {
 }
 repositories {
     maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+    maven {
         name = 'GeckoLib'
         url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
         content { includeGroup 'software.bernie.geckolib' }
     }
 }
 dependencies {
+    // Advanced Wall Climber API 1.0.3, the climbing library Nyf's Spiders uses
+    implementation fg.deobf('curse.maven:advanced-wall-climber-api-1425144:9013802')
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
     implementation fg.deobf('software.bernie.geckolib:geckolib-forge-1.20.1:4.8.4')
 }

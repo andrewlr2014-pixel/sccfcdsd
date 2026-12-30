@@ -3,25 +3,28 @@
   "subtitle": "subtitles.grinner.breath",
   "sounds": [
    {
-    "name": "grinner:breath",
-    "attenuation_distance": 24
+    "name": "grinner:breath1",
+    "attenuation_distance": 20
+   },
+   {
+    "name": "grinner:breath2",
+    "attenuation_distance": 20
+   },
+   {
+    "name": "grinner:breath3",
+    "attenuation_distance": 20
    }
   ]
  },
- "scream": {
-  "subtitle": "subtitles.grinner.scream",
+ "spot": {
+  "subtitle": "subtitles.grinner.spot",
   "sounds": [
    {
-    "name": "grinner:scream",
+    "name": "grinner:spot1",
     "attenuation_distance": 48
-   }
-  ]
- },
- "laugh": {
-  "subtitle": "subtitles.grinner.laugh",
-  "sounds": [
+   },
    {
-    "name": "grinner:laugh",
+    "name": "grinner:spot2",
     "attenuation_distance": 48
    }
   ]
@@ -30,7 +33,36 @@
   "subtitle": "subtitles.grinner.step",
   "sounds": [
    {
-    "name": "grinner:step",
+    "name": "grinner:step1",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "grinner:step2",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "grinner:step3",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "grinner:step4",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "climb": {
+  "subtitle": "subtitles.grinner.climb",
+  "sounds": [
+   {
+    "name": "grinner:climb1",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "grinner:climb2",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "grinner:climb3",
     "attenuation_distance": 24
    }
   ]
@@ -39,8 +71,47 @@
   "subtitle": "subtitles.grinner.knock",
   "sounds": [
    {
-    "name": "grinner:knock",
-    "attenuation_distance": 48
+    "name": "grinner:knock1",
+    "attenuation_distance": 32
+   },
+   {
+    "name": "grinner:knock2",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "smash": {
+  "subtitle": "subtitles.grinner.smash",
+  "sounds": [
+   {
+    "name": "grinner:smash1",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "tap": {
+  "subtitle": "subtitles.grinner.tap",
+  "sounds": [
+   {
+    "name": "grinner:tap1",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "grinner:tap2",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "laugh": {
+  "subtitle": "subtitles.grinner.laugh",
+  "sounds": [
+   {
+    "name": "grinner:laugh1",
+    "attenuation_distance": 40
+   },
+   {
+    "name": "grinner:laugh2",
+    "attenuation_distance": 40
    }
   ]
  },
@@ -48,7 +119,11 @@
   "subtitle": "subtitles.grinner.hurt",
   "sounds": [
    {
-    "name": "grinner:hurt",
+    "name": "grinner:hurt1",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "grinner:hurt2",
     "attenuation_distance": 24
    }
   ]
@@ -57,23 +132,43 @@
   "subtitle": "subtitles.grinner.death",
   "sounds": [
    {
-    "name": "grinner:death",
+    "name": "grinner:death1",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "swipe": {
+  "subtitle": "subtitles.grinner.swipe",
+  "sounds": [
+   {
+    "name": "grinner:swipe1",
+    "attenuation_distance": 16
+   },
+   {
+    "name": "grinner:swipe2",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "duck": {
+  "subtitle": "subtitles.grinner.duck",
+  "sounds": [
+   {
+    "name": "grinner:duck1",
+    "attenuation_distance": 32
+   },
+   {
+    "name": "grinner:duck2",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "scream": {
+  "subtitle": "subtitles.grinner.scream",
+  "sounds": [
+   {
+    "name": "grinner:scream1",
     "attenuation_distance": 48
-   }
-  ]
- },
- "sting": {
-  "sounds": [
-   {
-    "name": "grinner:sting"
-   }
-  ]
- },
- "chase": {
-  "sounds": [
-   {
-    "name": "grinner:chase",
-    "stream": true
    }
   ]
  }

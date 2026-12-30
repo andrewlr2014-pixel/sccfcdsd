@@ -81,6 +81,52 @@ public class GameEvents {
         if (e.getEntity() instanceof ServerPlayer p && e.getDistance() > 1.5F) addNoise(p, e.getDistance() * 12);
     }
 
+    /** Killing you sends him away until the next night. */
+    @SubscribeEvent
+    public static void killed(net.minecraftforge.event.entity.living.LivingDeathEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || !(e.getSource().getEntity() instanceof GrinnerEntity g)) return;
+        GrinnerEntity.say(p, "ill be back in the night.");
+        long now = p.level().getDayTime();
+        long back = now / 24000 * 24000 + 13000;
+        if (now % 24000 >= 13000) back += 24000;
+        CompoundTag root = p.getPersistentData();
+        CompoundTag t = root.getCompound(Player.PERSISTED_NBT_TAG);
+        t.putLong("grinnerBack", back);
+        root.put(Player.PERSISTED_NBT_TAG, t);
+        g.discard();
+    }
+
+    /** Bed spawn if set, otherwise the last block you placed. */
+    private static BlockPos base(ServerPlayer p) {
+        BlockPos bed = p.getRespawnPosition();
+        return bed != null && p.getRespawnDimension() == Level.OVERWORLD ? bed : home(p);
+    }
+
+    /** While you are out at night he snuffs torches at home. They drop as items. */
+    private static void breakTorches(ServerLevel level, BlockPos home) {
+        if (!level.hasChunkAt(home) || !level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING)) return;
+        List<BlockPos> torches = new ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(home.offset(-10, -4, -10), home.offset(10, 6, 10))) {
+            BlockState s = level.getBlockState(pos);
+            if (s.is(net.minecraft.world.level.block.Blocks.TORCH) || s.is(net.minecraft.world.level.block.Blocks.WALL_TORCH))
+                torches.add(pos.immutable());
+        }
+        if (!torches.isEmpty()) level.destroyBlock(torches.get(level.random.nextInt(torches.size())), true);
+    }
+
+    private static void tapAtWindow(ServerLevel level, ServerPlayer p, GrinnerEntity g) {
+        List<BlockPos> windows = new ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(p.blockPosition().offset(-8, 0, -8), p.blockPosition().offset(8, 3, 8))) {
+            BlockState s = level.getBlockState(pos);
+            if (s.is(net.minecraftforge.common.Tags.Blocks.GLASS) || s.is(net.minecraftforge.common.Tags.Blocks.GLASS_PANES))
+                windows.add(pos.immutable());
+        }
+        if (windows.isEmpty()) return;
+        BlockPos glass = windows.get(p.getRandom().nextInt(windows.size()));
+        level.playSound(null, glass, ModSounds.TAP.get(), SoundSource.HOSTILE, 1.5F, 0.9F + p.getRandom().nextFloat() * 0.2F);
+        g.tapWindow(p, glass);
+    }
+
     @SubscribeEvent
     public static void tick(TickEvent.PlayerTickEvent e) {
         if (e.phase != TickEvent.Phase.END || !(e.player instanceof ServerPlayer p)) return;
@@ -102,15 +148,23 @@ public class GameEvents {
 
         if (p.isCreative() || p.isSpectator() || level.dimension() != Level.OVERWORLD || p.tickCount % 5 != 0) return;
 
+        BlockPos base = base(p);
+        if (base != null && level.isNight() && p.tickCount % 200 == 0
+                && !base.closerThan(p.blockPosition(), 40)) breakTorches(level, base);
+
         List<GrinnerEntity> near = level.getEntitiesOfClass(GrinnerEntity.class, p.getBoundingBox().inflate(128));
         GrinnerEntity g = near.stream().min(Comparator.comparingDouble(p::distanceTo)).orElse(null);
 
         // one Grinner shows up at night
         if (g == null) {
-            if (level.isNight() && p.tickCount % 200 == 0 && p.getRandom().nextInt(4) == 0) spawn(level, p);
+            long back = p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getLong("grinnerBack");
+            if (level.getDayTime() >= back && level.isNight() && p.tickCount % 200 == 0 && p.getRandom().nextInt(4) == 0) spawn(level, p);
             return;
         }
         double dist = g.distanceTo(p);
+        // taps on your window while you are home at night
+        if (base != null && level.isNight() && base.closerThan(p.blockPosition(), 24) && g.freeToHaunt()
+                && p.tickCount % 100 == 0 && p.getRandom().nextInt(7) == 0) tapAtWindow(level, p, g);
         if (dist < 40) {
             int bars = Math.round(d.noise / 5);
             String color = d.noise >= 60 ? "§c" : d.noise >= 30 ? "§e" : "§a";

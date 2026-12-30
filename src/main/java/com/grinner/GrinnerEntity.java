@@ -1,6 +1,17 @@
 package com.grinner;
 
+import com.nyfaria.awcapi.ClimberHelper;
+import com.nyfaria.awcapi.entity.ClimberComponent;
+import com.nyfaria.awcapi.entity.IAdvancedClimber;
+import com.nyfaria.awcapi.entity.movement.ClimberJumpController;
+import com.nyfaria.awcapi.entity.movement.ClimberLookController;
+import com.nyfaria.awcapi.entity.movement.ClimberMoveController;
+import com.nyfaria.awcapi.entity.movement.ClimberPathNavigator;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.*;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,11 +39,15 @@ import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public class GrinnerEntity extends Monster implements GeoEntity {
+public class GrinnerEntity extends Monster implements GeoEntity, IAdvancedClimber {
+    private final ClimberComponent climber;
+    private int giveUp;
+    public final float[] armPose = new float[4]; // client only: hand placement smoothing
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int hitDelay;
     private ServerPlayer hitTarget;
-    public static final int IDLE = 0, SPY = 1, HUNT = 2, TAUNT = 3, SEARCH = 4, ALERT = 5;
+    public static final int IDLE = 0, SPY = 1, HUNT = 2, TAUNT = 3, SEARCH = 4, ALERT = 5, PEEK = 6, DUCK = 7;
+    private int peekTime, watched, nextPeek = 600, standTicks;
     private static final EntityDataAccessor<Integer> STATE =
             SynchedEntityData.defineId(GrinnerEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> CRAWL =
@@ -53,7 +68,12 @@ public class GrinnerEntity extends Monster implements GeoEntity {
 
     public GrinnerEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
-        setMaxUpStep(1.1F);
+        setMaxUpStep(0.1F); // he climbs instead of stepping
+        climber = new ClimberComponent(this);
+        moveControl = new ClimberMoveController<>(this);
+        lookControl = new ClimberLookController<>(this);
+        jumpControl = new ClimberJumpController<>(this);
+        navigation = new ClimberPathNavigator<>(this, level, false);
         setPersistenceRequired();
         ((GroundPathNavigation) getNavigation()).setCanOpenDoors(true); // paths go through doors
     }
@@ -94,7 +114,53 @@ public class GrinnerEntity extends Monster implements GeoEntity {
     }
 
     @Override
+    public net.minecraft.world.phys.AABB getBoundingBoxForCulling() { return getBoundingBox().inflate(2.5, 1.5, 2.5); }
+
+    @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions size) { return size.height * 0.85F; }
+
+    // ---------- climbing and tilting ----------
+    @Override public ClimberComponent getClimberComponent() { return climber; }
+    @Override public Mob asMob() { return this; }
+    @Override public float getMovementSpeed() { return (float) getAttributeValue(Attributes.MOVEMENT_SPEED); }
+    @Override public float getBlockSlipperiness(BlockPos pos) {
+        return level().getBlockState(pos).getFriction(level(), pos, this) * 0.91F;
+    }
+    @Override public Direction getGroundSide() { return climber == null ? Direction.DOWN : climber.getGroundSide(); }
+    @Override public void setLerpYRot(Float v) { }
+    @Override public void setLerpXRot(Float v) { }
+    @Override public void setLerpYHeadRot(Float v) { }
+    @Override public void setLerpHeadSteps(int v) { }
+
+    @Override public void tick() {
+        super.tick();
+        ClimberHelper.tickClimber(this);
+    }
+    @Override public void aiStep() {
+        super.aiStep();
+        ClimberHelper.livingTickClimber(this);
+    }
+    @Override public void travel(Vec3 input) {
+        if (!ClimberHelper.handleTravel(this, input)) super.travel(input);
+        ClimberHelper.postTravel(this, input);
+    }
+    @Override public void move(MoverType type, Vec3 movement) {
+        ClimberHelper.handleMove(this, type, movement, true);
+        super.move(type, movement);
+        ClimberHelper.handleMove(this, type, movement, false);
+    }
+    @Override protected void jumpFromGround() {
+        if (!ClimberHelper.handleJump(this)) super.jumpFromGround();
+    }
+    @Override public boolean causeFallDamage(float distance, float multiplier, DamageSource source) { return false; }
+    @Override public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        climber.writeToNbt(tag);
+    }
+    @Override public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        climber.readFromNbt(tag);
+    }
 
     // ---------- senses ----------
     private boolean facing(Vec3 from, Vec3 look, Vec3 to, double min) {
@@ -123,12 +189,13 @@ public class GrinnerEntity extends Monster implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        if (tickCount % 5 == 0) updateCrawl();
+        if (tickCount % 5 == 0 && getState() != PEEK && getState() != DUCK) updateCrawl();
         // the hit lands when the claws come down, so you can still dodge
         if (hitDelay > 0 && --hitDelay == 0 && hitTarget != null && hitTarget.isAlive()
                 && distanceTo(hitTarget) < 3.8 && hasLineOfSight(hitTarget)) doHurtTarget(hitTarget);
         if (getState() == TAUNT) { tickTaunt(); return; }
         if (cooldown > 0) cooldown--;
+        if (giveUp > 0) giveUp--;
 
         if (!(level().getNearestPlayer(this, 128) instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || !p.isAlive()) {
             setState(IDLE);
@@ -138,6 +205,10 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         boolean sees = cooldown == 0 && canSee(p);
         boolean building = GameEvents.isBuilding(p);
 
+        if (getState() == PEEK || getState() == DUCK) { tickPeek(p); return; }
+        if (nextPeek > 0) nextPeek--;
+        if (nextPeek == 0 && dist > 16 && (getState() == IDLE || getState() == SPY) && tickCount % 20 == 0 && tryPeek(p)) return;
+
         if (getState() == ALERT) {
             getNavigation().stop();
             getLookControl().setLookAt(p, 60, 60);
@@ -146,14 +217,11 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         }
 
         if (getState() == HUNT) {
-            if (sees || dist < 4) { lastKnown = p.blockPosition(); lostSight = 0; }
+            if (sees || dist < 4) lostSight = 0;
             else lostSight++;
-            if (lostSight > 40) { setState(SEARCH); searchTime = 300; return; }
+            if (lostSight > 15) { loseInterest(); return; }
             getLookControl().setLookAt(p, 30, 30);
-            if (tickCount % 8 == 0) {
-                if (lostSight == 0) getNavigation().moveTo(p, 1.45);
-                else moveTo(lastKnown, 1.3);
-            }
+            if (lostSight == 0 && tickCount % 8 == 0) getNavigation().moveTo(p, 1.45);
             tryDoor();
             if (dist < 3.2 && tickCount % 20 == 0 && hasLineOfSight(p)) attack(p);
             return;
@@ -174,10 +242,11 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         if (sees) {
             entityData.set(TARGET, p.getId());
             setState(ALERT);
+            playSound(ModSounds.SPOT.get(), 3.0F, 0.95F + random.nextFloat() * 0.1F);
             timer = 25;
             return;
         }
-        if (cooldown == 0 && tickCount % 10 == 0 && canHear(p)) {
+        if (cooldown == 0 && giveUp == 0 && tickCount % 10 == 0 && canHear(p)) {
             lastKnown = p.blockPosition();
             setState(SEARCH);
             searchTime = 200;
@@ -192,10 +261,105 @@ public class GrinnerEntity extends Monster implements GeoEntity {
 
         setState(IDLE);
         if (tickCount % 100 == 0) {
+            if (giveUp > 0) { // wanders off instead of coming after you
+                moveTo(blockPosition().offset(random.nextInt(17) - 8, 0, random.nextInt(17) - 8), 0.7);
+                return;
+            }
             BlockPos home = GameEvents.home(p);
             BlockPos goal = (level().isNight() && home != null) ? home : p.blockPosition();
             moveTo(goal.offset(random.nextInt(17) - 8, 0, random.nextInt(17) - 8), 0.8);
         }
+    }
+
+    // ---------- peeking ----------
+    private boolean looking(ServerPlayer p, double min) {
+        return facing(p.getEyePosition(), p.getViewVector(1), getEyePosition(), min)
+                && level().clip(new net.minecraft.world.level.ClipContext(p.getEyePosition(), getEyePosition(),
+                        net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, p))
+                        .getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+    }
+
+    /** Appears beside a tree or wall, out of the player's view. */
+    private boolean tryPeek(ServerPlayer p) {
+        for (int i = 0; i < 40; i++) {
+            double a = random.nextDouble() * Math.PI * 2, r = 16 + random.nextInt(10);
+            BlockPos pos = level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    BlockPos.containing(p.getX() + Math.cos(a) * r, p.getY(), p.getZ() + Math.sin(a) * r));
+            if (!level().hasChunkAt(pos) || Math.abs(pos.getY() - p.getY()) > 8) continue;
+            boolean cover = false;
+            for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                BlockPos next = pos.relative(side).above();
+                if (!level().getBlockState(next).getCollisionShape(level(), next).isEmpty()) cover = true;
+            }
+            if (!cover) continue;
+            Vec3 old = position();
+            if (facing(p.getEyePosition(), p.getViewVector(1), Vec3.atCenterOf(pos.above(2)), 0.5)) continue;
+            setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            if (!level().noCollision(this) || !hasLineOfSight(p)) { setPos(old); continue; }
+            startPeek(p, 200);
+            return true;
+        }
+        return false;
+    }
+
+    private void startPeek(ServerPlayer p, int ticks) {
+        getNavigation().stop();
+        teleportTo(getX(), getY(), getZ());
+        lookAt(p, 360, 90);
+        yBodyRot = yHeadRot = getYRot();
+        setState(PEEK);
+        peekTime = ticks;
+        watched = 0;
+    }
+
+    private void tickPeek(ServerPlayer p) {
+        getNavigation().stop();
+        getLookControl().setLookAt(p, 60, 60);
+        peekTime--;
+        if (getState() == DUCK) {
+            if (peekTime <= 0) { setState(IDLE); nextPeek = 600 + random.nextInt(600); vanish(p); }
+            return;
+        }
+        if (distanceTo(p) < 6 && hasLineOfSight(p)) { entityData.set(TARGET, p.getId()); setState(ALERT);
+            playSound(ModSounds.SPOT.get(), 3.0F, 0.95F + random.nextFloat() * 0.1F); timer = 25; return; }
+        watched = looking(p, 0.9) ? watched + 1 : 0;
+        if (watched > 12 || peekTime <= 0) { setState(DUCK); peekTime = 9; playSound(ModSounds.DUCK.get(), 1.5F, 1.0F); }
+    }
+
+    // ---------- window tapping ----------
+    public boolean freeToHaunt() {
+        int s = getState();
+        return s == IDLE || s == SPY || s == PEEK;
+    }
+
+    /** Crouches outside a window and taps on the glass. */
+    public void tapWindow(ServerPlayer p, BlockPos glass) {
+        boolean wasCrawling = isCrawling();
+        Vec3 old = position();
+        entityData.set(CRAWL, true);
+        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            BlockPos out = glass.relative(side, 2);
+            // only the far side of the window from the player
+            if (p.distanceToSqr(Vec3.atCenterOf(out)) <= p.distanceToSqr(Vec3.atCenterOf(glass))) continue;
+            for (int down = 0; down <= 4; down++) {
+                BlockPos feet = out.below(down);
+                if (level().getBlockState(feet.below()).getCollisionShape(level(), feet.below()).isEmpty()) continue;
+                setPos(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+                if (!level().noCollision(this)) break;
+                startPeek(p, 100);
+                return;
+            }
+        }
+        setPos(old);
+        entityData.set(CRAWL, wasCrawling);
+    }
+
+    private void loseInterest() {
+        getNavigation().stop();
+        setState(IDLE);
+        lastKnown = null;
+        giveUp = 600;
+        cooldown = 100;
     }
 
     private void moveTo(BlockPos pos, double speed) {
@@ -219,7 +383,10 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         if (!want && !isCrawling() && roofed(blockPosition())
                 && !level().noCollision(this, getType().getDimensions().makeBoundingBox(position()).deflate(0.01)))
             want = true;
-        if (want != isCrawling()) entityData.set(CRAWL, want);
+        if (getGroundSide() != Direction.DOWN) want = true;
+        standTicks = want ? 0 : standTicks + 5;
+        if (want && !isCrawling()) entityData.set(CRAWL, true);
+        else if (!want && isCrawling() && standTicks >= 20) entityData.set(CRAWL, false);
     }
 
     /** Bangs on wooden doors, then breaks them (respects the mobGriefing rule). */
@@ -238,6 +405,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
             level().playSound(null, door, ModSounds.KNOCK.get(), getSoundSource(), 2.0F, 0.9F + random.nextFloat() * 0.2F);
         }
         if (doorTime > 75 && ForgeEventFactory.getMobGriefingEvent(level(), this)) {
+            level().playSound(null, door, ModSounds.SMASH.get(), getSoundSource(), 2.5F, 1.0F);
             level().destroyBlock(door, false, this);
             doorTime = 0;
         }
@@ -263,11 +431,11 @@ public class GrinnerEntity extends Monster implements GeoEntity {
             setState(TAUNT);
             getNavigation().stop();
             p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 6));
-            p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 100, 0));
             say(p, TAUNTS[random.nextInt(TAUNTS.length)]);
             playSound(ModSounds.LAUGH.get(), 2.0F, 1.0F);
         } else {
             triggerAnim("action", "attack");
+            playSound(ModSounds.SWIPE.get(), 1.5F, 0.9F + random.nextFloat() * 0.2F);
             hitTarget = p;
             hitDelay = 6;
         }
@@ -277,19 +445,19 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         getNavigation().stop();
         if (victim == null || !victim.isAlive() || victim.isCreative() || victim.isSpectator()
                 || victim.level() != level() || distanceTo(victim) > 8) {
-            setState(SEARCH);
-            searchTime = 100;
+            loseInterest();
             return;
         }
         getLookControl().setLookAt(victim, 60, 60);
         if (--timer == 35) say(victim, "Say goodnight.");
         if (timer <= 0) {
             triggerAnim("action", "attack");
+            playSound(ModSounds.SWIPE.get(), 1.5F, 0.9F + random.nextFloat() * 0.2F);
             playSound(ModSounds.SCREAM.get(), 3.0F, 1.2F);
             victim.hurt(damageSources().mobAttack(this), 1000F);
             setState(IDLE);
             cooldown = 600;
-            vanish(victim);
+            if (!isRemoved()) vanish(victim);
         }
     }
 
@@ -303,11 +471,13 @@ public class GrinnerEntity extends Monster implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 5, state -> {
+        controllers.add(new AnimationController<>(this, "main", 10, state -> {
             int s = getState();
             boolean moving = state.isMoving();
             if (isDeadOrDying()) return state.setAndContinue(hold("death"));
             if (s == TAUNT) return state.setAndContinue(hold("taunt"));
+            if (s == PEEK) return state.setAndContinue(isCrawling() ? loop("window_tap") : hold("peek"));
+            if (s == DUCK) return state.setAndContinue(hold("duck"));
             if (s == ALERT) return state.setAndContinue(hold("alert"));
             if (isCrawling()) return state.setAndContinue(loop(moving ? "crawl" : "crawl_idle"));
             if (moving) return state.setAndContinue(loop(s == HUNT ? "run" : "walk"));
@@ -318,6 +488,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         // one-shot moves layered on top
         controllers.add(new AnimationController<>(this, "action", 2, state -> PlayState.STOP)
                 .triggerableAnim("attack", RawAnimation.begin().thenPlay("animation.grinner.attack"))
+                .triggerableAnim("tap", RawAnimation.begin().thenPlay("animation.grinner.tap"))
                 .triggerableAnim("bang", RawAnimation.begin().thenPlay("animation.grinner.bang")));
     }
 
@@ -325,7 +496,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
 
     @Override protected void playStepSound(BlockPos pos, BlockState state) {
         float volume = getState() == HUNT ? 1.6F : 0.6F;
-        playSound(ModSounds.STEP.get(), volume, 0.85F + random.nextFloat() * 0.3F);
+        playSound(getGroundSide() == Direction.DOWN ? ModSounds.STEP.get() : ModSounds.CLIMB.get(), volume, 0.85F + random.nextFloat() * 0.3F);
         super.playStepSound(pos, state); // also the surface's own footstep
     }
     @Override public boolean removeWhenFarAway(double d) { return false; }
