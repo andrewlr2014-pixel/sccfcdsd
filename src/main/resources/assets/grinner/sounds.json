@@ -1,0 +1,80 @@
+{
+ "breath": {
+  "subtitle": "subtitles.grinner.breath",
+  "sounds": [
+   {
+    "name": "grinner:breath",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "scream": {
+  "subtitle": "subtitles.grinner.scream",
+  "sounds": [
+   {
+    "name": "grinner:scream",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "laugh": {
+  "subtitle": "subtitles.grinner.laugh",
+  "sounds": [
+   {
+    "name": "grinner:laugh",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "step": {
+  "subtitle": "subtitles.grinner.step",
+  "sounds": [
+   {
+    "name": "grinner:step",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "knock": {
+  "subtitle": "subtitles.grinner.knock",
+  "sounds": [
+   {
+    "name": "grinner:knock",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "hurt": {
+  "subtitle": "subtitles.grinner.hurt",
+  "sounds": [
+   {
+    "name": "grinner:hurt",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "death": {
+  "subtitle": "subtitles.grinner.death",
+  "sounds": [
+   {
+    "name": "grinner:death",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "sting": {
+  "sounds": [
+   {
+    "name": "grinner:sting"
+   }
+  ]
+ },
+ "chase": {
+  "sounds": [
+   {
+    "name": "grinner:chase",
+    "stream": true
+   }
+  ]
+ }
+}

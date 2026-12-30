@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+[[mods]]
+modId="grinner"
+version="1.0.0"
+displayName="The Grinner"
+description="He watches you build."
+
+[[dependencies.grinner]]
+modId="geckolib"
+mandatory=true
+versionRange="[4.8,)"
+ordering="NONE"
+side="BOTH"
