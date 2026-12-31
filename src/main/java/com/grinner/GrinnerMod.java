@@ -28,9 +28,20 @@ public class GrinnerMod {
 
     public static final RegistryObject<Item> EMF = ITEMS.register("emf_reader",
             () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> SPIRIT_BOX = ITEMS.register("spirit_box",
+            () -> new SpiritBoxItem(new Item.Properties().stacksTo(1)));
+    /** How far (in blocks) the Spirit Box can reach him. Set in config/grinner-common.toml */
+    public static final net.minecraftforge.common.ForgeConfigSpec.IntValue BOX_RANGE;
+    private static final net.minecraftforge.common.ForgeConfigSpec CONFIG;
+    static {
+        var builder = new net.minecraftforge.common.ForgeConfigSpec.Builder();
+        BOX_RANGE = builder.comment("Spirit Box range in blocks").defineInRange("spiritBoxRange", 128, 32, 256);
+        CONFIG = builder.build();
+    }
 
     public GrinnerMod() {
         Net.register();
+        net.minecraftforge.fml.ModLoadingContext.get().registerConfig(net.minecraftforge.fml.config.ModConfig.Type.COMMON, CONFIG);
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ENTITIES.register(bus);
         ITEMS.register(bus);
@@ -39,7 +50,7 @@ public class GrinnerMod {
         bus.addListener((EntityAttributeCreationEvent e) -> e.put(GRINNER.get(), GrinnerEntity.attributes().build()));
         bus.addListener((BuildCreativeModeTabContentsEvent e) -> {
             if (e.getTabKey() == CreativeModeTabs.SPAWN_EGGS) e.accept(EGG);
-            if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) e.accept(EMF);
+            if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) { e.accept(EMF); e.accept(SPIRIT_BOX); }
         });
     }
 }

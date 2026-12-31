@@ -178,5 +178,175 @@
     "name": "grinner:heart"
    }
   ]
+ },
+ "handle": {
+  "sounds": [
+   {
+    "name": "grinner:handle",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "creak": {
+  "sounds": [
+   {
+    "name": "grinner:creak",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "feed": {
+  "sounds": [
+   {
+    "name": "grinner:feed",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "whisper": {
+  "sounds": [
+   {
+    "name": "grinner:whisper",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "chasebreath": {
+  "sounds": [
+   {
+    "name": "grinner:chasebreath",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "static": {
+  "sounds": [
+   {
+    "name": "grinner:static",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "emfon": {
+  "sounds": [
+   {
+    "name": "grinner:emfon",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "emfbeep": {
+  "sounds": [
+   {
+    "name": "grinner:emfbeep",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "emfwarn": {
+  "sounds": [
+   {
+    "name": "grinner:emfwarn",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "v_behind": {
+  "sounds": [
+   {
+    "name": "grinner:v_behind"
+   }
+  ]
+ },
+ "v_under": {
+  "sounds": [
+   {
+    "name": "grinner:v_under"
+   }
+  ]
+ },
+ "v_see": {
+  "sounds": [
+   {
+    "name": "grinner:v_see"
+   }
+  ]
+ },
+ "v_close": {
+  "sounds": [
+   {
+    "name": "grinner:v_close"
+   }
+  ]
+ },
+ "v_yes": {
+  "sounds": [
+   {
+    "name": "grinner:v_yes"
+   }
+  ]
+ },
+ "v_no": {
+  "sounds": [
+   {
+    "name": "grinner:v_no"
+   }
+  ]
+ },
+ "v_name": {
+  "sounds": [
+   {
+    "name": "grinner:v_name"
+   }
+  ]
+ },
+ "v_hungry": {
+  "sounds": [
+   {
+    "name": "grinner:v_hungry"
+   }
+  ]
+ },
+ "v_house": {
+  "sounds": [
+   {
+    "name": "grinner:v_house"
+   }
+  ]
+ },
+ "v_sleep": {
+  "sounds": [
+   {
+    "name": "grinner:v_sleep"
+   }
+  ]
+ },
+ "v_soon": {
+  "sounds": [
+   {
+    "name": "grinner:v_soon"
+   }
+  ]
+ },
+ "v_leave": {
+  "sounds": [
+   {
+    "name": "grinner:v_leave"
+   }
+  ]
+ },
+ "v_run": {
+  "sounds": [
+   {
+    "name": "grinner:v_run"
+   }
+  ]
+ },
+ "v_laugh": {
+  "sounds": [
+   {
+    "name": "grinner:v_laugh"
+   }
+  ]
  }
 }
