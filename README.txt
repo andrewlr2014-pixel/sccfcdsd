@@ -1,19 +1,24 @@
-THE GRINNER - Forge mod for Minecraft Java 1.20.1
+THE GRINNER - Forge 47, Minecraft Java 1.20.1
 
-BUILD ON A PC
-1. Install Java 17 (JDK) and Gradle 8.8.
-2. In this folder run: gradle build
-3. Put build/libs/grinner-1.20.1-1.0.0.jar in your mods folder (with Forge 47.x).
-4. REQUIRED: also add GeckoLib 4.8.4 for Forge 1.20.1 to mods.
+BUILD: upload src and build.gradle to your GitHub repo and take "grinner-mod" from the Actions run.
+On a PC instead: Java 17 + Gradle 8.8, run: gradle build
+NEEDS in mods: GeckoLib 4.8.4 (Forge 1.20.1). Advanced Wall Climber API is no longer used.
 
-BUILD WITHOUT A PC
-Upload this whole folder (including .github) to a GitHub repo.
-Open Actions > build, wait for it, download "grinner-mod".
+PLAY: Survival, not Peaceful. Items are in the Tools creative tab (EMF Reader, Spirit Box).
+Spirit Box: hold it, right-click to switch on, then type a question in chat.
+Range: config/grinner-common.toml (spiritBoxRange).
+Test: /summon grinner:grinner ~20 ~ ~
 
-PLAY
-Survival, not Peaceful. He appears at night, or use the spawn egg / /summon grinner:grinner
-Sneak to stay quiet. The HUD overlay (hearts, hotbar) draws on top of the black box.
+PHASES: Observer, Stalker, Predator, Chaser (on the monster); Disappeared (he is removed and a
+return timer is saved on the player).
 
-MODEL AND ANIMATIONS (GeckoLib)
-Open assets/grinner/geo/grinner.geo.json and animations/grinner.animation.json in Blockbench
-with the GeckoLib plugin. Sound Physics Remastered is optional.
+STATUS: not compiled against Minecraft and not tested in game.
+Simplified features:
+- Hiding spots = places you crouch still. Base = your bed or last placed block.
+- Trap awareness only avoids places where the environment hurt him.
+- Light investigation = torches near you. Redstone interference = lamps flicker.
+- Window climbing is not separate from normal climbing. Ceiling crawling and vaulting are basic.
+- Radio voices are computer generated; questions are typed, not spoken.
+- The frequency number is on screen (HUD); the 3D box shows an animated screen.
+- Clipping is reduced, not guaranteed, especially long arms in tight spaces.
+There is no fake death: when killed he stays dead.
