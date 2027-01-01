@@ -50,7 +50,16 @@ public class GameEvents {
     }
     private static final Map<UUID, Data> DATA = new HashMap<>();
     private static final String[] GREETINGS = {"hi.", "i was waiting for you.", "are you going to build a house?", "build it. i want to see where you sleep."};
-    private static final String[] CREEPY = {"nice house.", "i can see you.", "you missed one.", "why did you stop?", "don't look up.", "the door was open.", "are you alone?"};
+    private static final String[] CREEPY = {"nice house.", "i can see you.", "you missed one.", "why did you stop?", "don't look up.", "the door was open.", "are you alone?",
+            "you hum when you're scared.", "i counted your torches.", "your bed is warm.", "check behind the house.", "you sleep on your side.",
+            "i liked the part where you screamed.", "one of your doors is mine now.", "keep digging.", "it is almost night.", "i'm still here."};
+
+    public static final String[] QUESTIONS = {"Where are you?", "Are you here?", "Who are you?", "What do you want?",
+            "Why are you following me?", "Will you leave me alone?", "Are you inside my house?", "Can I see you?",
+            "Are you going to hurt me?", "How long have you been watching?", "Can you hear me?", "What should I do?"};
+    private static final String[] CHASE_LINES = {"found you.", "run faster.", "i can hear your heart.", "don't stop now.", "that wall won't help.", "you look so tired."};
+
+    public static void taunt(ServerPlayer p) { GrinnerEntity.say(p, CHASE_LINES[p.getRandom().nextInt(CHASE_LINES.length)]); }
 
     private static Data data(Player p) { return DATA.computeIfAbsent(p.getUUID(), k -> new Data()); }
 
@@ -71,6 +80,7 @@ public class GameEvents {
         m.putLongArray(list, next);
     }
 
+    static void hurry(Player p) { Data d = data(p); d.nextEvent = Math.min(d.nextEvent, p.level().getGameTime() + 40); }
     public static float noise(Player p) { return data(p).noise; }
     public static Vec3 velocity(Player p) { return data(p).velocity; }
     public static int encounters(Player p) { return Math.min(10, memory(p).getInt("encounters")); }
@@ -117,6 +127,7 @@ public class GameEvents {
         data(e.getEntity()).joinTicks = 0;
         e.getEntity().getInventory().add(new ItemStack(GrinnerMod.EMF.get()));
         e.getEntity().getInventory().add(new ItemStack(GrinnerMod.SPIRIT_BOX.get()));
+        GrinnerEntity.say((ServerPlayer) e.getEntity(), "i am outside.");
     }
 
     @SubscribeEvent
@@ -203,31 +214,39 @@ public class GameEvents {
         return false;
     }
 
-    /** Type a question in chat while the box is on. */
+    /** Typing in chat works too. */
     @SubscribeEvent
     public static void chat(ServerChatEvent e) {
-        ServerPlayer p = e.getPlayer();
+        if (boxOn(e.getPlayer())) ask(e.getPlayer(), e.getRawText());
+    }
+
+    public static void ask(ServerPlayer p, String question) {
         if (!boxOn(p)) return;
         Data d = data(p);
         GrinnerEntity g = find(p.serverLevel(), p, GrinnerMod.BOX_RANGE.get());
-        String t = e.getRawText().toLowerCase(Locale.ROOT);
+        String t = question.toLowerCase(Locale.ROOT);
+        p.displayClientMessage(net.minecraft.network.chat.Component.literal("§7You: " + question), false);
         String answer;
-        if (g == null) answer = p.getRandom().nextInt(4) == 0 ? pick(p, "soon", "laugh", "name") : null;
-        else if (p.getRandom().nextInt(10) < 3) answer = null; // sometimes it ignores you
-        else if (g.getPhase() == GrinnerEntity.CHASER) answer = pick(p, "run", "hungry", "laugh");
-        else if (has(t, "where")) answer = g.distanceTo(p) < 16 ? "behind" : !p.serverLevel().canSeeSky(g.blockPosition()) ? "under" : "see";
-        else if (has(t, "here", "there")) answer = g.distanceTo(p) < 48 ? "close" : "yes";
-        else if (has(t, "who", "name", "what are")) answer = "name";
-        else if (has(t, "leave", "go away", "stop")) answer = "no";
-        else if (has(t, "want", "why")) answer = "hungry";
-        else if (has(t, "house", "home", "inside")) answer = "house";
-        else if (has(t, "sleep", "night")) answer = "sleep";
-        else if (has(t, "hide", "safe")) answer = "see";
-        else if (has(t, "come", "show")) answer = "soon";
-        else answer = pick(p, "laugh", "yes", "leave", "see");
+        if (g == null) answer = p.getRandom().nextInt(3) == 0 ? pick(p, "soon", "wait", "tonight", "notyet") : null;
+        else if (p.getRandom().nextInt(10) < 2) answer = null; // sometimes it ignores you
+        else if (g.getPhase() == GrinnerEntity.CHASER) answer = pick(p, "run", "hungry", "found", "laugh");
+        else if (has(t, "where")) answer = g.distanceTo(p) < 16 ? pick(p, "behind", "look", "closer")
+                : !p.serverLevel().canSeeSky(g.blockPosition()) ? "under" : pick(p, "see", "window", "cold", "roof");
+        else if (has(t, "inside", "house")) answer = pick(p, "house", "yours", "door", "roof", "window");
+        else if (has(t, "who", "name")) answer = pick(p, "name", "skin", "alone");
+        else if (has(t, "follow")) answer = pick(p, "skin", "yours", "sleeping", "stay");
+        else if (has(t, "leave")) answer = pick(p, "never", "no", "stay");
+        else if (has(t, "want")) answer = pick(p, "hungry", "stay", "yours", "closer");
+        else if (has(t, "how long")) answer = pick(p, "always", "watching", "sleeping");
+        else if (has(t, "see you")) answer = pick(p, "look", "soon", "dark", "window");
+        else if (has(t, "hurt")) answer = pick(p, "notyet", "yes", "tonight", "laugh");
+        else if (has(t, "hear")) answer = pick(p, "hear", "yes", "skin");
+        else if (has(t, "should")) answer = pick(p, "run", "leave", "door", "dark", "stay");
+        else if (has(t, "here", "there")) answer = g.distanceTo(p) < 48 ? pick(p, "close", "yes", "look") : pick(p, "notyet", "soon");
+        else answer = pick(p, "laugh", "alone", "wait", "see", "dark");
         d.reply = answer;
-        d.replyIn = 10 + p.getRandom().nextInt(70);
-        addNoise(p, 15);
+        d.replyIn = 10 + p.getRandom().nextInt(60);
+        addNoise(p, 10);
     }
 
     private static String pick(ServerPlayer p, String... options) { return options[p.getRandom().nextInt(options.length)]; }
@@ -235,6 +254,7 @@ public class GameEvents {
     private static void speak(ServerPlayer p, String id) {
         p.playNotifySound(ModSounds.VOICES.get(id).get(), SoundSource.RECORDS, 1.0F, 1.0F);
         String words = ModSounds.LINES.get(id);
+        Equipment.evidence(p, 3);
         p.displayClientMessage(net.minecraft.network.chat.Component.literal("§7[radio] §f" + words), false);
     }
 
@@ -379,6 +399,8 @@ public class GameEvents {
 
         if (level.dimension() != Level.OVERWORLD || p.isSpectator()) return;
         GrinnerEntity g = find(level, p, GrinnerMod.BOX_RANGE.get());
+        if (!p.isCreative()) Equipment.tick(p, g);
+        if (g != null && g.isRemoved()) g = null;
         long back = memory(p).getLong("back");
         boolean gone = g == null;
 
@@ -395,11 +417,14 @@ public class GameEvents {
             if (gone) { if (r.nextInt(3) == 0) speak(p, pick(p, "soon", "name")); }
             else if (g.getPhase() == GrinnerEntity.CHASER) speak(p, pick(p, "run", "hungry", "laugh"));
             else if (g.distanceTo(p) < 16) speak(p, pick(p, "behind", "close"));
-            else if (g.getPhase() <= GrinnerEntity.STALKER) speak(p, pick(p, "see", "house", "laugh", "sleep"));
+            else if (g.getPhase() <= GrinnerEntity.STALKER) speak(p, pick(p, "see", "house", "laugh", "sleep", "alone", "watching", "window", "dark", "wait", "hear"));
         }
 
         if (p.tickCount % 10 == 0) Net.send(p, !gone && g.distanceTo(p) < 40 ? Math.round(d.noise) : -1,
-                Math.round(d.emf), d.silence > 0 ? 1 : 0);
+                Math.round(d.emf), d.silence > 0 ? 1 : 0,
+                Equipment.temperature(p), Equipment.sanity(p));
+        if (d.emf >= 4.5F && p.tickCount % 20 == 0 && (p.getMainHandItem().is(GrinnerMod.EMF.get())
+                || p.getOffhandItem().is(GrinnerMod.EMF.get()))) Equipment.evidence(p, 0);
         if (d.silence > 0) d.silence--;
         if (p.isCreative()) return;
 

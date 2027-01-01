@@ -30,6 +30,12 @@ public class GrinnerMod {
             () -> new Item(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> SPIRIT_BOX = ITEMS.register("spirit_box",
             () -> new SpiritBoxItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> THERMOMETER = ITEMS.register("thermometer",
+            () -> new ToolItem("thermo", new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> SENSOR = ITEMS.register("motion_sensor",
+            () -> new ToolItem("sensor", new Item.Properties().stacksTo(8)));
+    public static final RegistryObject<Item> REM_POD = ITEMS.register("rem_pod",
+            () -> new ToolItem("rem", new Item.Properties().stacksTo(8)));
     /** How far (in blocks) the Spirit Box can reach him. Set in config/grinner-common.toml */
     public static final net.minecraftforge.common.ForgeConfigSpec.IntValue BOX_RANGE;
     private static final net.minecraftforge.common.ForgeConfigSpec CONFIG;
@@ -50,7 +56,7 @@ public class GrinnerMod {
         bus.addListener((EntityAttributeCreationEvent e) -> e.put(GRINNER.get(), GrinnerEntity.attributes().build()));
         bus.addListener((BuildCreativeModeTabContentsEvent e) -> {
             if (e.getTabKey() == CreativeModeTabs.SPAWN_EGGS) e.accept(EGG);
-            if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) { e.accept(EMF); e.accept(SPIRIT_BOX); }
+            if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) { e.accept(EMF); e.accept(SPIRIT_BOX); e.accept(THERMOMETER); e.accept(SENSOR); e.accept(REM_POD); }
         });
     }
 }

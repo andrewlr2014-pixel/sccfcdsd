@@ -348,5 +348,152 @@
     "name": "grinner:v_laugh"
    }
   ]
+ },
+ "v_watching": {
+  "sounds": [
+   {
+    "name": "grinner:v_watching"
+   }
+  ]
+ },
+ "v_never": {
+  "sounds": [
+   {
+    "name": "grinner:v_never"
+   }
+  ]
+ },
+ "v_always": {
+  "sounds": [
+   {
+    "name": "grinner:v_always"
+   }
+  ]
+ },
+ "v_yours": {
+  "sounds": [
+   {
+    "name": "grinner:v_yours"
+   }
+  ]
+ },
+ "v_look": {
+  "sounds": [
+   {
+    "name": "grinner:v_look"
+   }
+  ]
+ },
+ "v_window": {
+  "sounds": [
+   {
+    "name": "grinner:v_window"
+   }
+  ]
+ },
+ "v_door": {
+  "sounds": [
+   {
+    "name": "grinner:v_door"
+   }
+  ]
+ },
+ "v_cold": {
+  "sounds": [
+   {
+    "name": "grinner:v_cold"
+   }
+  ]
+ },
+ "v_alone": {
+  "sounds": [
+   {
+    "name": "grinner:v_alone"
+   }
+  ]
+ },
+ "v_skin": {
+  "sounds": [
+   {
+    "name": "grinner:v_skin"
+   }
+  ]
+ },
+ "v_found": {
+  "sounds": [
+   {
+    "name": "grinner:v_found"
+   }
+  ]
+ },
+ "v_wait": {
+  "sounds": [
+   {
+    "name": "grinner:v_wait"
+   }
+  ]
+ },
+ "v_tonight": {
+  "sounds": [
+   {
+    "name": "grinner:v_tonight"
+   }
+  ]
+ },
+ "v_closer": {
+  "sounds": [
+   {
+    "name": "grinner:v_closer"
+   }
+  ]
+ },
+ "v_stay": {
+  "sounds": [
+   {
+    "name": "grinner:v_stay"
+   }
+  ]
+ },
+ "v_dark": {
+  "sounds": [
+   {
+    "name": "grinner:v_dark"
+   }
+  ]
+ },
+ "v_hear": {
+  "sounds": [
+   {
+    "name": "grinner:v_hear"
+   }
+  ]
+ },
+ "v_notyet": {
+  "sounds": [
+   {
+    "name": "grinner:v_notyet"
+   }
+  ]
+ },
+ "v_sleeping": {
+  "sounds": [
+   {
+    "name": "grinner:v_sleeping"
+   }
+  ]
+ },
+ "v_roof": {
+  "sounds": [
+   {
+    "name": "grinner:v_roof"
+   }
+  ]
+ },
+ "rem": {
+  "sounds": [
+   {
+    "name": "grinner:rem"
+   }
+  ]
  }
 }

@@ -50,12 +50,15 @@ public class GrinnerEntity extends Monster implements GeoEntity {
     private static EntityDataAccessor<Integer> intData() { return SynchedEntityData.defineId(GrinnerEntity.class, EntityDataSerializers.INT); }
     private static EntityDataAccessor<Boolean> boolData() { return SynchedEntityData.defineId(GrinnerEntity.class, EntityDataSerializers.BOOLEAN); }
     private static final EntityDataAccessor<Integer> ACTION = intData(), PHASE = intData(), TARGET = intData(), SURFACE = intData();
+    private static final EntityDataAccessor<Boolean> SQUEEZE = boolData();
     private static final EntityDataAccessor<Boolean> CRAWL = boolData(), HIDDEN = boolData(), SILHOUETTE = boolData(),
             ILLUSION = boolData(), STRETCH = boolData();
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
-    public float tilt; // client only
+    public float tilt, tiltTime; // client only
+    private int movingTicks, bumpTicks;
     private int actionTicks, tension, phaseTicks, nextPhaseCheck = 200, lostSight, watched, stuckTicks, standTicks;
+    private int stunTicks;
     private int burst, retreat, fakeChase, attackDelay, hiddenTicks;
     private Vec3 grabDir = new Vec3(0, 0, 1);
     private ServerPlayer victim;
@@ -83,6 +86,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         entityData.define(TARGET, -1);
         entityData.define(SURFACE, 0);
         entityData.define(CRAWL, false);
+        entityData.define(SQUEEZE, false);
         entityData.define(HIDDEN, false);
         entityData.define(SILHOUETTE, false);
         entityData.define(ILLUSION, false);
@@ -95,6 +99,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
     public int getPhase() { return entityData.get(PHASE); }
     public int getSurface() { return entityData.get(SURFACE); }
     public boolean isCrawling() { return entityData.get(CRAWL); }
+    public boolean isSqueezing() { return entityData.get(SQUEEZE); }
     public boolean isSilhouette() { return entityData.get(SILHOUETTE); }
     public boolean isIllusion() { return entityData.get(ILLUSION); }
     public boolean isStretched() { return entityData.get(STRETCH); }
@@ -107,10 +112,11 @@ public class GrinnerEntity extends Monster implements GeoEntity {
 
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
-        if (CRAWL.equals(key)) refreshDimensions();
+        if (CRAWL.equals(key) || SQUEEZE.equals(key)) refreshDimensions();
     }
     @Override public EntityDimensions getDimensions(Pose pose) {
-        if (entityData != null && entityData.hasItem(CRAWL) && entityData.get(CRAWL)) return EntityDimensions.scalable(1.2F, 1.8F);
+        if (entityData != null && entityData.hasItem(SQUEEZE) && entityData.get(SQUEEZE)) return EntityDimensions.scalable(0.8F, 0.85F);
+        if (entityData != null && entityData.hasItem(CRAWL) && entityData.get(CRAWL)) return EntityDimensions.scalable(1.2F, 2.4F);
         return super.getDimensions(pose);
     }
     @Override protected float getStandingEyeHeight(Pose pose, EntityDimensions size) { return size.height * 0.85F; }
@@ -130,14 +136,19 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         watched = 0;
         if (action != NONE) getNavigation().stop();
     }
+    public void reveal() { entityData.set(HIDDEN, false); entityData.set(SILHOUETTE, false); }
+    public void stun(int ticks) { if (getAction() != GRAB) { stunTicks = ticks; getNavigation().stop(); } }
     public boolean isFree() { return !isIllusion() && getAction() == NONE && getPhase() != CHASER; }
 
     // ---------- body ----------
     @Override public void tick() {
         super.tick();
+        if (Math.abs(getX() - xo) + Math.abs(getZ() - zo) > 0.015) movingTicks = 8;
+        else if (movingTicks > 0) movingTicks--;
         if (level().isClientSide) return;
         BlockState wall = level().getBlockState(blockPosition().relative(getDirection()));
-        int surface = horizontalCollision && !wall.is(BlockTags.LEAVES) && !wall.is(BlockTags.LOGS) && getAction() == NONE ? 1 : 0;
+        bumpTicks = horizontalCollision ? bumpTicks + 1 : 0;
+        int surface = (bumpTicks > 12 || (getSurface() == 1 && horizontalCollision)) && !wall.is(BlockTags.LEAVES) && !wall.is(BlockTags.LOGS) && getAction() == NONE ? 1 : 0;
         ServerPlayer prey = prey();
         boolean roofed = !level().noCollision(this, getBoundingBox().move(0, 0.4, 0));
         if (getPhase() == CHASER && getAction() == NONE && prey != null && roofed && (getSurface() != 0 || !onGround())) {
@@ -159,7 +170,38 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         return level().getEntity(entityData.get(TARGET)) instanceof ServerPlayer p && p.isAlive() ? p : null;
     }
 
+    private boolean open(BlockPos pos) { return level().getBlockState(pos).getCollisionShape(level(), pos).isEmpty(); }
+
+    /** Flattens to get through one-block gaps. */
+    private void updateSqueeze() {
+        ServerPlayer prey = prey();
+        BlockPos front = blockPosition().relative(getDirection());
+        boolean gap = open(front) && !open(front.above());
+        boolean preyTucked = prey != null && distanceTo(prey) < 8 && !open(prey.blockPosition().above());
+        boolean want = getPhase() == CHASER && getAction() == NONE && (gap || preyTucked);
+        if (!want && isSqueezing() && !level().noCollision(this,
+                EntityDimensions.scalable(1.2F, 2.4F).makeBoundingBox(position()).deflate(0.01))) want = true; // no room to rise yet
+        if (want != isSqueezing()) entityData.set(SQUEEZE, want);
+    }
+
+    /** Smashes soft blocks that stand between him and you. */
+    private void breakThrough(ServerPlayer p) {
+        if (tickCount % 15 != 0 || !mayBreak() || !(horizontalCollision || getNavigation().isDone())) return;
+        Vec3 to = p.position().subtract(position());
+        Direction side = Direction.getNearest(to.x, 0, to.z);
+        for (int up = isSqueezing() ? 0 : 2; up >= 0; up--) {
+            BlockPos pos = blockPosition().relative(side).above(up);
+            if (open(pos) || !breakable(pos)) continue;
+            triggerAnim("action", "bang");
+            sound(pos, ModSounds.SMASH.get(), 2.0F, 0.9F + random.nextFloat() * 0.2F);
+            level().destroyBlock(pos, true, this);
+            return;
+        }
+    }
+
     private void updateCrawl() {
+        updateSqueeze();
+        if (isSqueezing()) return;
         boolean moving = !getNavigation().isDone();
         boolean want = getSurface() != 0 || (moving && getPhase() != OBSERVER);
         boolean fits = level().noCollision(this, getType().getDimensions().makeBoundingBox(position()).deflate(0.01));
@@ -198,6 +240,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         entityData.set(TARGET, p.getId());
         double dist = distanceTo(p);
         phaseTicks++;
+        if (stunTicks > 0) { stunTicks--; getNavigation().stop(); return; }
         if (isIllusion()) { tickIllusion(p, dist); return; }
         if (tickCount % 5 == 0 && getAction() != PEEK && getAction() != LURK && getAction() != DOOR) updateCrawl();
         if (attackDelay > 0 && --attackDelay == 0 && dist < 3.8 && hasLineOfSight(p)) doHurtTarget(p);
@@ -341,7 +384,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
     private void chase(ServerPlayer p, double dist, boolean sees) {
         getLookControl().setLookAt(p, 30, 30);
         lostSight = sees || dist < 5 ? 0 : lostSight + 1;
-        if (lostSight > 60 || phaseTicks > 1400) {
+        if (lostSight > 140 || phaseTicks > 1400) {
             getNavigation().stop();
             if (random.nextBoolean()) disappear(p, 1200 + random.nextInt(2400));
             else { tension = 30; setPhase(STALKER); relocate(p, 24, 40); }
@@ -362,6 +405,8 @@ public class GrinnerEntity extends Monster implements GeoEntity {
         if (tickCount % 6 == 0 && lostSight == 0) getNavigation().moveTo(p, burst > 0 ? 1.85 : 1.4);
         vault();
         openOrBreakDoor();
+        if (dist > 2.5 && (!sees || horizontalCollision)) breakThrough(p);
+        if (tickCount % 160 == 0 && random.nextBoolean()) GameEvents.taunt(p);
         if (dist < 3.2 && tickCount % 10 == 0 && attackDelay == 0 && hasLineOfSight(p)) {
             if (p.getHealth() <= 11) startGrab(p);
             else {
@@ -646,6 +691,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
     public void startGrab(ServerPlayer p) {
         victim = p;
         grabDir = p.position().subtract(position()).multiply(1, 0, 1).normalize();
+        entityData.set(SQUEEZE, false);
         entityData.set(CRAWL, false);
         entityData.set(SURFACE, 0);
         setAction(GRAB, 0);
@@ -729,9 +775,9 @@ public class GrinnerEntity extends Monster implements GeoEntity {
     private static RawAnimation hold(String n) { return RawAnimation.begin().thenPlayAndHold("animation.grinner." + n); }
 
     @Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 8, state -> {
+        controllers.add(new AnimationController<>(this, "main", 10, state -> {
             int a = getAction(), phase = getPhase();
-            boolean moving = state.isMoving();
+            boolean moving = movingTicks > 0;
             if (isDeadOrDying()) return state.setAndContinue(hold("death"));
             if (a == GRAB) return state.setAndContinue(hold("grab"));
             if (a == ALERT) return state.setAndContinue(hold("alert"));
@@ -739,6 +785,7 @@ public class GrinnerEntity extends Monster implements GeoEntity {
             if (a == DUCK) return state.setAndContinue(hold("duck"));
             if (a == LURK || a == DOOR) return state.setAndContinue(loop("crawl_idle"));
             if (a == ROOF) return state.setAndContinue(loop("climb_idle"));
+            if (isSqueezing()) return state.setAndContinue(loop("squeeze"));
             if (getSurface() != 0) return state.setAndContinue(loop("climb"));
             if (moving) return state.setAndContinue(loop(phase == CHASER ? "sprint" : phase == PREDATOR ? "prowl" : phase == STALKER ? "crawl" : "walk"));
             if (isCrawling()) return state.setAndContinue(loop("crawl_idle"));

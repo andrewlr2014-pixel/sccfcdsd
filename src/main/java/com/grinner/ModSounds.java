@@ -35,6 +35,8 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> EMFBEEP = add("emfbeep");
     public static final RegistryObject<SoundEvent> EMFWARN = add("emfwarn");
 
+    public static final RegistryObject<SoundEvent> REM = add("rem");
+
     /** Spirit Box voices and the words they say. */
     public static final Map<String, RegistryObject<SoundEvent>> VOICES = new HashMap<>();
     public static final Map<String, String> LINES = new HashMap<>();
@@ -53,6 +55,26 @@ public class ModSounds {
         voice("leave", "you should leave");
         voice("run", "run");
         voice("laugh", "ha ha ha ha");
+        voice("watching", "I have been watching");
+        voice("never", "never");
+        voice("always", "always");
+        voice("yours", "your house is mine now");
+        voice("look", "look behind you");
+        voice("window", "check your window");
+        voice("door", "open the door");
+        voice("cold", "it is so cold out here");
+        voice("alone", "you are all alone");
+        voice("skin", "I like your voice");
+        voice("found", "I found you");
+        voice("wait", "I can wait");
+        voice("tonight", "tonight");
+        voice("closer", "come closer");
+        voice("stay", "stay with me");
+        voice("dark", "turn off the light");
+        voice("hear", "I can hear you breathing");
+        voice("notyet", "not yet");
+        voice("sleeping", "I watched you sleep");
+        voice("roof", "I am on the roof");
     }
 
     private static void voice(String id, String words) {

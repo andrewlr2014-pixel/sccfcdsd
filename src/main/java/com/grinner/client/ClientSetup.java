@@ -44,13 +44,16 @@ public class ClientSetup {
             // silhouettes are unlit; he also flickers out for a blink now and then while staring
             if (e.getPhase() <= GrinnerEntity.STALKER && (e.tickCount + e.getId()) % 173 < 3) return;
             float goal = e.getSurface() == 1 ? 90 : e.getSurface() == 2 ? 180 : 0;
-            e.tilt += (goal - e.tilt) * 0.12F;
+            float now = e.tickCount + partialTick;
+            e.tilt += (goal - e.tilt) * (1 - (float) Math.exp(-Mth.clamp(now - e.tiltTime, 0, 5) * 0.18F));
+            e.tiltTime = now;
             float body = Mth.rotLerp(partialTick, e.yBodyRotO, e.yBodyRot) * Mth.DEG_TO_RAD;
             float t = e.tilt * Mth.DEG_TO_RAD;
             float wall = Mth.sin(Math.min(t, Mth.PI)), roof = Math.max(0, -Mth.cos(t));
             pose.pushPose();
-            pose.translate(-Mth.sin(body) * 0.6F * wall, e.getBbHeight() * roof, Mth.cos(body) * 0.6F * wall);
+            pose.translate(-Mth.sin(body) * 0.6F * wall, e.getBbHeight() * roof + 1.1F * wall, Mth.cos(body) * 0.6F * wall);
             pose.mulPose(new Quaternionf().rotationAxis(-t, Mth.cos(body), 0, Mth.sin(body)));
+            if (e.isSqueezing()) pose.scale(0.55F, 0.55F, 0.55F);
             super.render(e, yaw, partialTick, pose, buffer, e.isSilhouette() ? 0 : light);
             pose.popPose();
         }
@@ -73,6 +76,9 @@ public class ClientSetup {
         event.enqueueWork(() -> {
             ItemProperties.register(GrinnerMod.EMF.get(), new ResourceLocation(GrinnerMod.ID, "level"),
                     (stack, level, entity, seed) -> ClientDevices.lights() / 5.0F);
+            for (var device : new net.minecraft.world.item.Item[]{GrinnerMod.SENSOR.get(), GrinnerMod.REM_POD.get()})
+                ItemProperties.register(device, new ResourceLocation(GrinnerMod.ID, "lit"),
+                        (stack, level, entity, seed) -> stack.hasTag() && stack.getTag().getBoolean("lit") ? 1 : 0);
             ItemProperties.register(GrinnerMod.SPIRIT_BOX.get(), new ResourceLocation(GrinnerMod.ID, "on"),
                     (stack, level, entity, seed) -> stack.hasTag() && stack.getTag().getBoolean("on") ? 1 : 0);
         });
@@ -97,6 +103,14 @@ public class ClientSetup {
                 g.drawString(mc.font, "EMF", 6, y, 0xFFFFFF);
                 for (int i = 0; i < 5; i++) g.fill(42 + i * 12, y, 50 + i * 12, y + 8, i < lit ? colors[i] : 0xFF333333);
                 y += 14;
+            }
+            if (!mc.player.isCreative()) {
+                g.drawString(mc.font, "SANITY " + Net.clientSanity + "%", 6, y, Net.clientSanity < 30 ? 0xFF5555 : 0xCCCCFF);
+                y += 12;
+            }
+            if (held(GrinnerMod.THERMOMETER.get())) {
+                g.drawString(mc.font, "TEMP " + Net.clientTemperature + "\u00B0C", 6, y, Net.clientTemperature < 0 ? 0x66CCFF : 0xFFFFFF);
+                y += 12;
             }
             if (ClientDevices.boxOn()) g.drawString(mc.font, "SPIRIT BOX  " + ClientDevices.frequency() + " FM", 6, y, 0x66FF99);
         });
